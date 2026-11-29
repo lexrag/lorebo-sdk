@@ -227,22 +227,24 @@ never offered.
 
 Every SDK error extends `LoreboError`:
 
-| Error               | Raised when                                                    |
-| ------------------- | -------------------------------------------------------------- |
-| `LockedBaseError`   | The model tried to use a base other than the locked one.       |
-| `LoreboToolError`   | Lorebo rejected a call or returned an unexpected response.     |
-| `RunLimitError`     | The skill did not finish within the step limit of 24.          |
-| `SkillPackageError` | A Lorebo skill could not be downloaded or failed verification. |
+| Error               | Raised when                                                |
+| ------------------- | ---------------------------------------------------------- |
+| `LockedBaseError`   | The model tried to use a base other than the locked one.   |
+| `LoreboToolError`   | Lorebo rejected a call or returned an unexpected response. |
+| `RunLimitError`     | The skill did not finish within the step limit of 24.      |
+| `SkillPackageError` | A skill archive could not be read or failed verification.  |
 
 Python imports them from `lorebo_sdk.errors`, TypeScript from `lorebo-sdk/errors`.
 Errors from the model provider are passed through unchanged.
 
 ## Lorebo skills
 
-Each SDK release is pinned to one version of the official `lorebo-capture`
-and `lorebo-explore` skills. They are downloaded from `downloads.lorebo.com`
-on first use, checked against a SHA-256 digest built into the SDK and kept in
-memory for the life of the client.
+Each SDK release bundles a pinned version of the official `lorebo-capture`
+and `lorebo-explore` archives from `downloads.lorebo.com`, including their
+references. On first use the client reads the archive from the installed
+package, checks its SHA-256 digest and keeps the verified instructions in
+memory for the life of the client. Graph Governance is read from the
+connected Lorebo server during a run.
 
 ## Development
 

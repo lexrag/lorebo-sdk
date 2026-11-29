@@ -2,9 +2,8 @@ import hashlib
 import io
 import zipfile
 from enum import StrEnum
+from importlib.resources import files
 from typing import Protocol
-
-import httpx
 
 from lorebo_sdk.errors import SkillPackageError
 
@@ -19,11 +18,9 @@ class SkillSource(Protocol):
 
 
 class PublishedSkills:
-    VERSION = "0.4.3"
-    DOWNLOAD_URL = "https://downloads.lorebo.com/lorebo/skills/stable"
-    DOWNLOAD_TIMEOUT_SECONDS = 30
+    VERSION = "0.4.16"
     DIGESTS = {
-        Skill.CAPTURE: "6b3d47ca5ba8f0511fc6b6ce33a22ed34757cd54fec54e06d7f34d3452d5572d",
+        Skill.CAPTURE: "2d7c326aafb6f8e8edb44696e0cf0c37bd7fd44ae584a6ccaa933147473a6eb8",
         Skill.EXPLORE: "2310e6ef43d68e79641c0b32a0f2cefab141e07cdf322d8ded5c52b7d71c215b",
     }
 
@@ -36,7 +33,13 @@ class PublishedSkills:
         if cached is not None:
             return cached
 
-        package = await self._download(skill)
+        filename = f"{skill}-{PublishedSkills.VERSION}.zip"
+
+        try:
+            package = files("lorebo_sdk").joinpath("skill_packages", filename).read_bytes()
+        except OSError as error:
+            raise SkillPackageError(f"could not read bundled skill {filename}") from error
+
         digest = hashlib.sha256(package).hexdigest()
 
         if digest != PublishedSkills.DIGESTS[skill]:
@@ -46,22 +49,6 @@ class PublishedSkills:
         self._instructions[skill] = instructions
 
         return instructions
-
-    async def _download(self, skill: Skill) -> bytes:
-        version = PublishedSkills.VERSION
-        url = f"{PublishedSkills.DOWNLOAD_URL}/{version}/{skill}-{version}.zip"
-
-        try:
-            async with httpx.AsyncClient(
-                follow_redirects=True,
-                timeout=PublishedSkills.DOWNLOAD_TIMEOUT_SECONDS,
-            ) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-        except httpx.HTTPError as error:
-            raise SkillPackageError(f"could not download {url}") from error
-
-        return response.content
 
 
 class SkillPackage:

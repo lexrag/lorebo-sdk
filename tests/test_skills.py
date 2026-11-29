@@ -1,10 +1,13 @@
 import io
 import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from lorebo_sdk.errors import SkillPackageError
-from lorebo_sdk.skills import Skill, SkillPackage
+from lorebo_sdk.skills import PublishedSkills, Skill, SkillPackage
+from lorebo_sdk.tools import SkillToolPolicy
 
 
 def skill_package(files: dict[str, str]) -> bytes:
@@ -15,6 +18,49 @@ def skill_package(files: dict[str, str]) -> bytes:
             archive.writestr(path, text)
 
     return payload.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("skill", "title", "references"),
+    [
+        (Skill.CAPTURE, "# Lorebo Capture", ["managed-ggl-read.md", "writeback-policy.md"]),
+        (Skill.EXPLORE, "# Lorebo Explore", ["managed-ggl-read.md"]),
+    ],
+)
+async def test_bundled_instructions_load_on_first_use_and_are_cached(
+    skill: Skill, title: str, references: list[str]
+) -> None:
+    source = PublishedSkills()
+
+    with patch("httpx.AsyncClient.get", side_effect=AssertionError("unexpected skill download")):
+        instructions = await source.instructions(skill)
+
+    assert title in instructions
+    assert [line for line in instructions.splitlines() if line.startswith("# references/")] == [
+        f"# references/{reference}" for reference in references
+    ]
+    assert "get_governance_scenarios_for_tool" in instructions
+    assert "`get_governance_scenario`" in instructions
+    assert {"get_governance_scenarios_for_tool", "get_governance_scenario"} <= (
+        SkillToolPolicy.available_tools(skill, "local:notes")
+    )
+
+    with patch("lorebo_sdk.skills.files", side_effect=AssertionError("unexpected archive read")):
+        assert await source.instructions(skill) == instructions
+
+
+async def test_bundled_instructions_reject_changed_archive_bytes(tmp_path: Path) -> None:
+    source = PublishedSkills()
+    directory = tmp_path / "skill_packages"
+    directory.mkdir()
+    archive = directory / f"{Skill.CAPTURE}-{PublishedSkills.VERSION}.zip"
+    archive.write_bytes(skill_package({"lorebo-capture/SKILL.md": "Changed."}))
+
+    with patch("lorebo_sdk.skills.files", return_value=tmp_path):
+        with pytest.raises(SkillPackageError, match="does not match its digest"):
+            await source.instructions(Skill.CAPTURE)
+
+    assert "# Lorebo Capture" in await source.instructions(Skill.CAPTURE)
 
 
 def test_instructions_start_with_the_skill_and_append_its_references() -> None:

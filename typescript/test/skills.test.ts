@@ -1,8 +1,13 @@
+import { readFile } from "node:fs/promises";
+
 import { strToU8, zipSync } from "fflate";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SkillPackageError } from "../src/errors.js";
-import { readSkillInstructions } from "../src/skills.js";
+import { createPublishedSkills, readSkillInstructions, type Skill } from "../src/skills.js";
+import { availableTools } from "../src/tools.js";
+
+vi.mock("node:fs/promises", { spy: true });
 
 function skillPackage(files: Record<string, string>): Uint8Array {
   const entries: Record<string, Uint8Array> = {};
@@ -13,6 +18,51 @@ function skillPackage(files: Record<string, string>): Uint8Array {
 
   return zipSync(entries);
 }
+
+describe("createPublishedSkills", () => {
+  it.each<[Skill, string, string[]]>([
+    ["lorebo-capture", "# Lorebo Capture", ["managed-ggl-read.md", "writeback-policy.md"]],
+    ["lorebo-explore", "# Lorebo Explore", ["managed-ggl-read.md"]],
+  ])("loads and caches bundled instructions for %s", async (skill, title, references) => {
+    const source = createPublishedSkills();
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"));
+    const archiveReads = vi.mocked(readFile);
+
+    archiveReads.mockClear();
+
+    try {
+      const instructions = await source.instructions(skill);
+
+      expect(instructions).toContain(title);
+      expect(instructions.split("\n").filter((line) => line.startsWith("# references/"))).toEqual(
+        references.map((reference) => `# references/${reference}`),
+      );
+      expect(instructions).toContain("get_governance_scenarios_for_tool");
+      expect(instructions).toContain("`get_governance_scenario`");
+      const tools = availableTools(skill, "local:notes");
+
+      expect(tools.has("get_governance_scenarios_for_tool")).toBe(true);
+      expect(tools.has("get_governance_scenario")).toBe(true);
+      expect(await source.instructions(skill)).toBe(instructions);
+      expect(archiveReads).toHaveBeenCalledTimes(1);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
+  it("rejects changed archive bytes and permits a retry", async () => {
+    const source = createPublishedSkills();
+    const archive = skillPackage({ "lorebo-capture/SKILL.md": "Changed." });
+
+    vi.mocked(readFile).mockResolvedValueOnce(Buffer.from(archive));
+
+    await expect(source.instructions("lorebo-capture")).rejects.toThrow(
+      "does not match its digest",
+    );
+    await expect(source.instructions("lorebo-capture")).resolves.toContain("# Lorebo Capture");
+  });
+});
 
 describe("readSkillInstructions", () => {
   it("starts with the skill and appends its references", () => {

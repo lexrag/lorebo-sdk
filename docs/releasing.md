@@ -46,6 +46,12 @@ Do not store registry write tokens in the repository or workflow secrets.
 4. Merge the approved source, then create `v<version>` at that exact main
    commit. Publication rejects other refs and commits outside main.
 
+When updating the bundled skills, take the versioned archives and SHA-256
+digests from the official stable manifest. Keep the archives byte-identical
+in `src/lorebo_sdk/skill_packages` and `typescript/skill_packages`, and pin
+the same version and digests in both SDKs. Check the wheel, sdist and npm
+tarball for both archives and verify each skill's first load after installing.
+
 ## Publish
 
 Run Publish SDK at `v<version>`, supplying the matching version and selecting
