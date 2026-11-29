@@ -32,7 +32,7 @@ async def test_bundled_instructions_load_on_first_use_and_are_cached(
 ) -> None:
     source = PublishedSkills()
 
-    with patch("httpx.AsyncClient.get", side_effect=AssertionError("unexpected skill download")):
+    with patch("socket.socket.connect", side_effect=AssertionError("unexpected network access")):
         instructions = await source.instructions(skill)
 
     assert title in instructions
